@@ -43,6 +43,15 @@ jobs:
             echo "upstream $latest is older than spec $current; leaving the spec alone"
             exit 0
           fi
+          # The spec repackages the release's Linux archives, which upstream's CI uploads after
+          # publishing the release; wait for the next run until both are there.
+          assets=$(gh release view "v$latest" -R "$UPSTREAM" --json assets --jq '.assets[].name')
+          for arch in x86_64 aarch64; do
+            if ! grep -qx "solidcraft-$latest-linux-$arch.tar.gz" <<<"$assets"; then
+              echo "release $latest has no linux-$arch archive yet; trying again next run"
+              exit 0
+            fi
+          done
           rpmdev-bumpspec -n "$latest" -c "Update to $latest" \
             -u "SolidCraft COPR bot <jasper@haenenweb.nl>" solidcraft.spec
           git config user.name "github-actions[bot]"

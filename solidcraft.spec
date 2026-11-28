@@ -1,26 +1,30 @@
 %global app_id io.tangencylabs.solidcraft
 
+# Repackages upstream's prebuilt Linux binaries (from its release CI) instead of compiling.
+# Compiling from source does not fit COPR's builders (4 CPUs, 7.6 GB RAM, buildroot on tmpfs):
+# the solidcore kernel crate alone needs 5.7-6.3 GB in one rustc process, so the builder swaps
+# and every build since 0.40.1 hit the 18 h timeout. The binaries are already stripped and carry
+# no debug info, so there is no debuginfo package.
+%global debug_package %{nil}
+
 Name:           solidcraft
 Version:        0.51.2
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Open-source parametric 3D CAD application built in pure Rust
 
 License:        MIT OR Apache-2.0
 URL:            https://github.com/tangency-labs/solidcraft
-Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
+# Both archives go into the SRPM; %%prep unpacks the one for the build architecture.
+Source0:        %{url}/releases/download/v%{version}/%{name}-%{version}-linux-x86_64.tar.gz
+Source1:        %{url}/releases/download/v%{version}/%{name}-%{version}-linux-aarch64.tar.gz
 
-# Upstream only builds and tests these architectures.
+# Upstream only publishes Linux binaries for these architectures.
 ExclusiveArch:  x86_64 aarch64
 
-# Upstream's workspace needs rust-version 1.95. Crates are fetched from crates.io during
-# the build, so the COPR project needs "Enable internet access during builds".
-BuildRequires:  cargo
-BuildRequires:  rust >= 1.95
-BuildRequires:  gcc
 BuildRequires:  desktop-file-utils
 BuildRequires:  appstream
 
-# The binaries only link glibc and libgcc_s; windowing and the GPU are dlopen()ed at
+# The binaries only link glibc (>= 2.35) and libgcc_s; windowing and the GPU are dlopen()ed at
 # runtime, so list them by hand (same set as upstream's packaging/linux/nfpm.yaml).
 Requires:       libxkbcommon.so.0()(64bit)
 Requires:       libxkbcommon-x11.so.0()(64bit)
@@ -46,55 +50,59 @@ joints, sheet metal, and STEP, IGES, 3MF, STL and OBJ import and export.
 It includes solidcraft-cli, a headless command runner and MCP server for AI agents.
 
 %prep
-%autosetup -n %{name}-%{version}
+%ifarch x86_64
+%setup -q -T -b 0 -n %{name}-%{version}-linux-x86_64
+%endif
+%ifarch aarch64
+%setup -q -T -b 1 -n %{name}-%{version}-linux-aarch64
+%endif
 
 %build
-# Upstream's thin LTO needs ~12 GB of RAM per binary in its final step, more than COPR
-# builders reliably have. Without it the binaries are larger but just as usable.
-export CARGO_PROFILE_RELEASE_LTO=off
-# Some crates (cadmpeg-ir) need ~6 GB each to compile; one job per CPU gets rustc OOM-killed.
-%constrain_build -m 6144
-cargo build --release --locked -j %{_smp_build_ncpus} -p solidcraft -p solidcraft-cli
+# Nothing to build: the binaries are upstream's.
 
 %install
-install -Dm755 target/release/solidcraft     %{buildroot}%{_bindir}/solidcraft
-install -Dm755 target/release/solidcraft-cli %{buildroot}%{_bindir}/solidcraft-cli
-# Compatibility shim: the old CLI name forwards to solidcraft-cli.
-install -Dm755 target/release/solvecraft-cli %{buildroot}%{_bindir}/solvecraft-cli
+install -Dm755 bin/solidcraft     %{buildroot}%{_bindir}/solidcraft
+install -Dm755 bin/solidcraft-cli %{buildroot}%{_bindir}/solidcraft-cli
+# Upstream no longer ships the old CLI name; keep it working as a link.
+ln -s solidcraft-cli %{buildroot}%{_bindir}/solvecraft-cli
 
-install -Dm644 assets/platforms/linux/%{app_id}.desktop \
-  %{buildroot}%{_datadir}/applications/%{app_id}.desktop
-install -Dm644 assets/platforms/linux/%{app_id}.mime.xml \
-  %{buildroot}%{_datadir}/mime/packages/%{app_id}.xml
-
-release_date=$(date -u -d "@${SOURCE_DATE_EPOCH:-$(date +%%s)}" +%%Y-%%m-%%d)
-mkdir -p %{buildroot}%{_metainfodir}
-sed -e "s/@VERSION@/%{version}/g" -e "s/@DATE@/${release_date}/g" \
-  assets/platforms/linux/%{app_id}.metainfo.xml.in \
-  > %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
+install -Dm644 -t %{buildroot}%{_datadir}/applications \
+  share/applications/%{app_id}.desktop \
+  share/applications/%{app_id}.workshop-links.desktop
+install -Dm644 -t %{buildroot}%{_datadir}/mime/packages share/mime/packages/%{app_id}.xml
+install -Dm644 -t %{buildroot}%{_metainfodir} share/metainfo/%{app_id}.metainfo.xml
 
 for s in 16 24 32 48 64 128 256 512; do
-  install -Dm644 assets/icons/app/linux/exports/hicolor/${s}x${s}/apps/%{app_id}.png \
-    %{buildroot}%{_datadir}/icons/hicolor/${s}x${s}/apps/%{app_id}.png
+  install -Dm644 -t %{buildroot}%{_datadir}/icons/hicolor/${s}x${s}/apps \
+    share/icons/hicolor/${s}x${s}/apps/%{app_id}.png
 done
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.workshop-links.desktop
 appstreamcli validate --no-net --explain %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
 %{buildroot}%{_bindir}/solidcraft-cli --version
 
 %files
-%license LICENSE-MIT LICENSE-APACHE NOTICE THIRD-PARTY-LICENSES.txt
-%doc README.md
+%license share/doc/solidcraft/LICENSE-MIT share/doc/solidcraft/LICENSE-APACHE
+%license share/doc/solidcraft/NOTICE share/doc/solidcraft/THIRD-PARTY-LICENSES.txt
+%doc share/doc/solidcraft/README.md
 %{_bindir}/solidcraft
 %{_bindir}/solidcraft-cli
 %{_bindir}/solvecraft-cli
 %{_datadir}/applications/%{app_id}.desktop
+%{_datadir}/applications/%{app_id}.workshop-links.desktop
 %{_datadir}/mime/packages/%{app_id}.xml
 %{_metainfodir}/%{app_id}.metainfo.xml
 %{_datadir}/icons/hicolor/*/apps/%{app_id}.png
 
 %changelog
+* Sat Nov 28 2026 blackhawk <jasper@haenenweb.nl> - 0.51.2-2
+- Repackage upstream's prebuilt binaries; compiling from source hits the COPR
+  build timeout (solidcore needs more RAM than the builders have)
+- solvecraft-cli is now a link to solidcraft-cli (upstream dropped the shim)
+- Add the solidcraft:// Workshop link handler
+
 * Sat Nov 28 2026 SolidCraft COPR bot <jasper@haenenweb.nl> - 0.51.2-1
 - Update to 0.51.2
 
