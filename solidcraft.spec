@@ -8,8 +8,8 @@
 %global debug_package %{nil}
 
 Name:           solidcraft
-Version:        0.51.2
-Release:        2%{?dist}
+Version:        0.52.0
+Release:        1%{?dist}
 Summary:        Open-source parametric 3D CAD application built in pure Rust
 
 License:        MIT OR Apache-2.0
@@ -97,6 +97,9 @@ appstreamcli validate --no-net --explain %{buildroot}%{_metainfodir}/%{app_id}.m
 %{_datadir}/icons/hicolor/*/apps/%{app_id}.png
 
 %changelog
+* Sun Nov 29 2026 SolidCraft COPR bot <jasper@haenenweb.nl> - 0.52.0-1
+- Update to 0.52.0
+
 * Sat Nov 28 2026 blackhawk <jasper@haenenweb.nl> - 0.51.2-2
 - Repackage upstream's prebuilt binaries; compiling from source hits the COPR
   build timeout (solidcore needs more RAM than the builders have)
