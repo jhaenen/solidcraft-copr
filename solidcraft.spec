@@ -8,7 +8,7 @@
 %global debug_package %{nil}
 
 Name:           solidcraft
-Version:        0.67.1
+Version:        0.68.0
 Release:        1%{?dist}
 Summary:        Open-source parametric 3D CAD application built in pure Rust
 
@@ -97,6 +97,9 @@ appstreamcli validate --no-net --explain %{buildroot}%{_metainfodir}/%{app_id}.m
 %{_datadir}/icons/hicolor/*/apps/%{app_id}.png
 
 %changelog
+* Sat Dec 19 2026 SolidCraft COPR bot <jasper@haenenweb.nl> - 0.68.0-1
+- Update to 0.68.0
+
 * Fri Dec 18 2026 SolidCraft COPR bot <jasper@haenenweb.nl> - 0.67.1-1
 - Update to 0.67.1
 
